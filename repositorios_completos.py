@@ -1,374 +1,213 @@
-
-ARCHIVO_CLIENTES = "clientes.txt"
-ARCHIVO_PROVEEDORES = "proveedores.txt"
-ARCHIVO_EMPLEADOS = "empleados.txt"
-ARCHIVO_PRODUCTOS = "productos.txt"
+# repositorios_completos.py
+from datetime import datetime
+import os
 
 
-class RepositorioBase:
-    def __init__(self, archivo):
-        self.archivo = archivo
+FILES = {
+    "categorias": "categorias.txt",
+    "productos": "productos.txt",
+    "clientes": "clientes.txt",
+    "empleados": "empleados.txt",
+    "proveedores": "proveedores.txt",
+    "compras": "compras.txt",
+    "detalle_compras": "detalle_compras.txt",
+    "ventas": "ventas.txt",
+    "detalle_ventas": "detalle_ventas.txt"
+}
 
-    def _guardar_linea(self, linea):
-        with open(self.archivo, "a") as f:
-            f.write(linea + "\n")
+SEP = ":"
 
-    def _leer_lineas(self):
-        try:
-            with open(self.archivo, "r") as f:
-                return [linea.strip() for linea in f]
-        except FileNotFoundError:
-            return []
+class BaseRepository:
+    def __init__(self, filename, fields, id_field):
+        self.filename = filename
+        self.fields = fields
+        self.id_field = id_field
 
-    def _sobrescribir_lineas(self, lineas):
-        with open(self.archivo, "w") as f:
-            for linea in lineas:
-                f.write(linea + "\n")
+        if not os.path.exists(self.filename):
+            open(self.filename, "a").close()
+
+    def _parse_line(self, line):
+        parts = line.strip().split(SEP)
+        while len(parts) < len(self.fields):
+            parts.append("")
+        return dict(zip(self.fields, parts))
+
+    def _line_from_item(self, item):
+        return SEP.join(str(item.get(f, "")) for f in self.fields)
+
+    def read_all(self):
+        items = []
+        with open(self.filename, "r", encoding="utf-8") as f:
+            for line in f:
+                line = line.strip()
+                if not line:
+                    continue
+                items.append(self._parse_line(line))
+        return items
+
+    def save_all(self, items):
+        with open(self.filename, "w", encoding="utf-8") as f:
+            for item in items:
+                f.write(self._line_from_item(item) + "\n")
+
+    def list(self):
+        return self.read_all()
+
+    def get(self, key):
+        for it in self.read_all():
+            if it[self.id_field] == str(key):
+                return it
+        return None
+
+    def exists(self, key):
+        return self.get(key) is not None
+
+    def add(self, item):
+        if self.exists(item[self.id_field]):
+            return False, "Ya existe"
+        items = self.read_all()
+        items.append(item)
+        self.save_all(items)
+        return True, "Agregado"
+
+    def update(self, key, new_item):
+        items = self.read_all()
+        updated = False
+        for i, it in enumerate(items):
+            if it[self.id_field] == str(key):
+                items[i] = new_item
+                updated = True
+        if updated:
+            self.save_all(items)
+            return True, "Actualizado"
+        else:
+            return False, "No encontrado"
+
+    def delete(self, key):
+        items = self.read_all()
+        new = [it for it in items if it[self.id_field] != str(key)]
+        if len(new) == len(items):
+            return False, "No encontrado"
+        self.save_all(new)
+        return True, "Eliminado"
 
 
-class RepositorioClientes(RepositorioBase):
+class CategoriaRepo(BaseRepository):
     def __init__(self):
-        super().__init__(ARCHIVO_CLIENTES)
+        super().__init__(FILES["categorias"], ["IDCategoria", "Nombre"], "IDCategoria")
 
-    def crear(self, nit, nombre, direccion, telefono, correo):
-        clientes = self.listar()
-        if any(c[0] == nit for c in clientes):
-            print("Error: El NIT ya existe.")
-            return False
-        self._guardar_linea(f"{nit},{nombre},{direccion},{telefono},{correo}")
-        print("Cliente agregado correctamente.")
-        return True
+    def add(self, item):
 
-    def listar(self):
-        lineas = self._leer_lineas()
-        return [linea.split(",") for linea in lineas]
-
-    def actualizar(self, nit, nombre, direccion, telefono, correo):
-        clientes = self.listar()
-        actualizado = False
-        nuevas_lineas = []
-        for c in clientes:
-            if c[0] == nit:
-                nuevas_lineas.append(f"{nit},{nombre},{direccion},{telefono},{correo}")
-                actualizado = True
-            else:
-                nuevas_lineas.append(",".join(c))
-        self._sobrescribir_lineas(nuevas_lineas)
-        if actualizado:
-            print(" Cliente actualizado correctamente.")
-        else:
-            print("Cliente no encontrado.")
-        return actualizado
-
-    def eliminar(self, nit):
-        clientes = self.listar()
-        nuevas_lineas = [",".join(c) for c in clientes if c[0] != nit]
-        eliminado = len(nuevas_lineas) != len(clientes)
-        self._sobrescribir_lineas(nuevas_lineas)
-        if eliminado:
-            print(" Cliente eliminado correctamente.")
-        else:
-            print(" Cliente no encontrado.")
-        return eliminado
-
-    def menu(self):
-        while True:
-            print("\n--- CRUD Clientes ---")
-            print("1. Crear Cliente")
-            print("2. Listar Clientes")
-            print("3. Actualizar Cliente")
-            print("4. Eliminar Cliente")
-            print("5. Volver al menú principal")
-            opcion = input("Opción: ")
-            if opcion == "1":
-                nit = input("NIT: ")
-                nombre = input("Nombre: ")
-                direccion = input("Dirección: ")
-                telefono = input("Teléfono: ")
-                correo = input("Correo: ")
-                self.crear(nit, nombre, direccion, telefono, correo)
-            elif opcion == "2":
-                clientes = self.listar()
-                if clientes:
-                    for c in clientes:
-                        print(f"NIT: {c[0]}, Nombre: {c[1]}, Dirección: {c[2]}, Teléfono: {c[3]}, Correo: {c[4]}")
-                else:
-                    print(" No hay clientes registrados.")
-            elif opcion == "3":
-                nit = input("NIT del cliente a actualizar: ")
-                nombre = input("Nuevo nombre: ")
-                direccion = input("Nueva dirección: ")
-                telefono = input("Nuevo teléfono: ")
-                correo = input("Nuevo correo: ")
-                self.actualizar(nit, nombre, direccion, telefono, correo)
-            elif opcion == "4":
-                nit = input("NIT del cliente a eliminar: ")
-                self.eliminar(nit)
-            elif opcion == "5":
-                break
-            else:
-                print(" Opción inválida.")
-            if opcion in ["1","3","4"]:
-                resp = input("Volver al menú principal (M) o continuar en CRUD (C)? ").strip().upper()
-                if resp == "M": break
+        if not item.get("IDCategoria"):
+            item["IDCategoria"] = str(len(self.read_all()) + 1)
+        for c in self.read_all():
+            if c["Nombre"].lower() == item["Nombre"].lower():
+                return False, "Nombre de categoría ya existe"
+        return super().add(item)
 
 
-class RepositorioProveedores(RepositorioBase):
+class ProductoRepo(BaseRepository):
     def __init__(self):
-        super().__init__(ARCHIVO_PROVEEDORES)
+        super().__init__(FILES["productos"], ["IDProducto", "Nombre", "IDCategoria", "Precio", "Stock"], "IDProducto")
 
-    def crear(self, nit, nombre, direccion, telefono, correo):
-        proveedores = self.listar()
-        if any(p[0] == nit for p in proveedores):
-            print("Error: El NIT ya existe.")
-            return False
-        self._guardar_linea(f"{nit},{nombre},{direccion},{telefono},{correo}")
-        print(" Proveedor agregado correctamente.")
-        return True
+    def add(self, item):
+        cat_repo = CategoriaRepo()
+        if not cat_repo.exists(item["IDCategoria"]):
+            return False, "Categoría no existe"
+        if not item.get("IDProducto"):
+            item["IDProducto"] = str(len(self.read_all()) + 1)
+        item["Stock"] = str(int(item.get("Stock", 0)))
+        item["Precio"] = str(item.get("Precio", "0"))
+        return super().add(item)
 
-    def listar(self):
-        lineas = self._leer_lineas()
-        return [linea.split(",") for linea in lineas]
-
-    def actualizar(self, nit, nombre, direccion, telefono, correo):
-        proveedores = self.listar()
-        actualizado = False
-        nuevas_lineas = []
-        for p in proveedores:
-            if p[0] == nit:
-                nuevas_lineas.append(f"{nit},{nombre},{direccion},{telefono},{correo}")
-                actualizado = True
-            else:
-                nuevas_lineas.append(",".join(p))
-        self._sobrescribir_lineas(nuevas_lineas)
-        if actualizado:
-            print("Proveedor actualizado correctamente.")
-        else:
-            print(" Proveedor no encontrado.")
-        return actualizado
-
-    def eliminar(self, nit):
-        proveedores = self.listar()
-        nuevas_lineas = [",".join(p) for p in proveedores if p[0] != nit]
-        eliminado = len(nuevas_lineas) != len(proveedores)
-        self._sobrescribir_lineas(nuevas_lineas)
-        if eliminado:
-            print("Proveedor eliminado correctamente.")
-        else:
-            print(" Proveedor no encontrado.")
-        return eliminado
-
-    def menu(self):
-        while True:
-            print("\n--- CRUD Proveedores ---")
-            print("1. Crear Proveedor")
-            print("2. Listar Proveedores")
-            print("3. Actualizar Proveedor")
-            print("4. Eliminar Proveedor")
-            print("5. Volver al menú principal")
-            opcion = input("Opción: ")
-            if opcion == "1":
-                nit = input("NIT: ")
-                nombre = input("Nombre: ")
-                direccion = input("Dirección: ")
-                telefono = input("Teléfono: ")
-                correo = input("Correo: ")
-                self.crear(nit, nombre, direccion, telefono, correo)
-            elif opcion == "2":
-                proveedores = self.listar()
-                if proveedores:
-                    for p in proveedores:
-                        print(f"NIT: {p[0]}, Nombre: {p[1]}, Dirección: {p[2]}, Teléfono: {p[3]}, Correo: {p[4]}")
-                else:
-                    print("No hay proveedores registrados.")
-            elif opcion == "3":
-                nit = input("NIT del proveedor a actualizar: ")
-                nombre = input("Nuevo nombre: ")
-                direccion = input("Nueva dirección: ")
-                telefono = input("Nuevo teléfono: ")
-                correo = input("Nuevo correo: ")
-                self.actualizar(nit, nombre, direccion, telefono, correo)
-            elif opcion == "4":
-                nit = input("NIT del proveedor a eliminar: ")
-                self.eliminar(nit)
-            elif opcion == "5":
-                break
-            else:
-                print(" Opción inválida.")
-            if opcion in ["1","3","4"]:
-                resp = input("Volver al menú principal (M) o continuar en CRUD (C)? ").strip().upper()
-                if resp == "M": break
-
-
-class RepositorioEmpleados(RepositorioBase):
-    def __init__(self):
-        super().__init__(ARCHIVO_EMPLEADOS)
-
-    def crear(self, usuario, password, rol, nombre, correo):
-        empleados = self.listar()
-        if any(e[0] == usuario for e in empleados):
-            print(" Error: El usuario ya existe.")
-            return False
-        self._guardar_linea(f"{usuario},{password},{rol},{nombre},{correo}")
-        print("Empleado agregado correctamente.")
-        return True
-
-    def listar(self):
-        lineas = self._leer_lineas()
-        return [linea.split(",") for linea in lineas]
-
-    def actualizar(self, usuario, password, rol, nombre, correo):
-        empleados = self.listar()
-        actualizado = False
-        nuevas_lineas = []
-        for e in empleados:
-            if e[0] == usuario:
-                nuevas_lineas.append(f"{usuario},{password},{rol},{nombre},{correo}")
-                actualizado = True
-            else:
-                nuevas_lineas.append(",".join(e))
-        self._sobrescribir_lineas(nuevas_lineas)
-        if actualizado:
-            print("Empleado actualizado correctamente.")
-        else:
-            print(" Empleado no encontrado.")
-        return actualizado
-
-    def eliminar(self, usuario):
-        empleados = self.listar()
-        nuevas_lineas = [",".join(e) for e in empleados if e[0] != usuario]
-        eliminado = len(nuevas_lineas) != len(empleados)
-        self._sobrescribir_lineas(nuevas_lineas)
-        if eliminado:
-            print("Empleado eliminado correctamente.")
-        else:
-            print(" Empleado no encontrado.")
-        return eliminado
-
-    def menu(self):
-        while True:
-            print("\n--- CRUD Empleados ---")
-            print("1. Crear Empleado")
-            print("2. Listar Empleados")
-            print("3. Actualizar Empleado")
-            print("4. Eliminar Empleado")
-            print("5. Volver al menú principal")
-            opcion = input("Opción: ")
-            if opcion == "1":
-                usuario = input("Usuario: ")
-                password = input("Contraseña: ")
-                rol = input("Rol (superadmin/compras/ventas): ")
-                nombre = input("Nombre: ")
-                correo = input("Correo: ")
-                self.crear(usuario, password, rol, nombre, correo)
-            elif opcion == "2":
-                empleados = self.listar()
-                if empleados:
-                    for e in empleados:
-                        print(f"Usuario: {e[0]}, Rol: {e[2]}, Nombre: {e[3]}, Correo: {e[4]}")
-                else:
-                    print("No hay empleados registrados.")
-            elif opcion == "3":
-                usuario = input("Usuario del empleado a actualizar: ")
-                password = input("Nueva contraseña: ")
-                rol = input("Nuevo rol: ")
-                nombre = input("Nuevo nombre: ")
-                correo = input("Nuevo correo: ")
-                self.actualizar(usuario, password, rol, nombre, correo)
-            elif opcion == "4":
-                usuario = input("Usuario del empleado a eliminar: ")
-                self.eliminar(usuario)
-            elif opcion == "5":
-                break
-            else:
-                print(" Opción inválida.")
-            if opcion in ["1","3","4"]:
-                resp = input("Volver al menú principal (M) o continuar en CRUD (C)? ").strip().upper()
-                if resp == "M": break
-
-
-class RepositorioProductos(RepositorioBase):
-    def __init__(self):
-        super().__init__(ARCHIVO_PRODUCTOS)
-
-    def crear(self, codigo, nombre, precio, stock, categoria):
-        productos = self.listar()
-        if any(p[0] == codigo for p in productos):
-            print("Error: El código ya existe.")
-            return False
-        self._guardar_linea(f"{codigo},{nombre},{precio},{stock},{categoria}")
-        print(" Producto agregado correctamente.")
-        return True
-
-    def listar(self):
-        lineas = self._leer_lineas()
-        return [linea.split(",") for linea in lineas]
-
-    def actualizar(self, codigo, nombre, precio, stock, categoria):
-        productos = self.listar()
-        actualizado = False
-        nuevas_lineas = []
+    def change_stock(self, id_producto, delta):
+        productos = self.read_all()
         for p in productos:
-            if p[0] == codigo:
-                nuevas_lineas.append(f"{codigo},{nombre},{precio},{stock},{categoria}")
-                actualizado = True
-            else:
-                nuevas_lineas.append(",".join(p))
-        self._sobrescribir_lineas(nuevas_lineas)
-        if actualizado:
-            print(" Producto actualizado correctamente.")
-        else:
-            print("Producto no encontrado.")
-        return actualizado
+            if p["IDProducto"] == str(id_producto):
+                p["Stock"] = str(int(p.get("Stock", 0)) + int(delta))
+                self.save_all(productos)
+                return True
+        return False
 
-    def eliminar(self, codigo):
-        productos = self.listar()
-        nuevas_lineas = [",".join(p) for p in productos if p[0] != codigo]
-        eliminado = len(nuevas_lineas) != len(productos)
-        self._sobrescribir_lineas(nuevas_lineas)
-        if eliminado:
-            print(" Producto eliminado correctamente.")
-        else:
-            print(" Producto no encontrado.")
-        return eliminado
 
-    def menu(self):
-        while True:
-            print("\n--- CRUD Productos ---")
-            print("1. Crear Producto")
-            print("2. Listar Productos")
-            print("3. Actualizar Producto")
-            print("4. Eliminar Producto")
-            print("5. Volver al menú principal")
-            opcion = input("Opción: ")
-            if opcion == "1":
-                codigo = input("Código: ")
-                nombre = input("Nombre: ")
-                precio = input("Precio: ")
-                stock = input("Stock: ")
-                categoria = input("Categoría: ")
-                self.crear(codigo, nombre, precio, stock, categoria)
-            elif opcion == "2":
-                productos = self.listar()
-                if productos:
-                    for p in productos:
-                        print(f"Código: {p[0]}, Nombre: {p[1]}, Precio: {p[2]}, Stock: {p[3]}, Categoría: {p[4]}")
-                else:
-                    print(" No hay productos registrados.")
-            elif opcion == "3":
-                codigo = input("Código del producto a actualizar: ")
-                nombre = input("Nuevo nombre: ")
-                precio = input("Nuevo precio: ")
-                stock = input("Nuevo stock: ")
-                categoria = input("Nueva categoría: ")
-                self.actualizar(codigo, nombre, precio, stock, categoria)
-            elif opcion == "4":
-                codigo = input("Código del producto a eliminar: ")
-                self.eliminar(codigo)
-            elif opcion == "5":
-                break
-            else:
-                print(" Opción inválida.")
-            if opcion in ["1","3","4"]:
-                resp = input("Volver al menú principal (M) o continuar en CRUD (C)? ").strip().upper()
-                if resp == "M": break
+class ClienteRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["clientes"], ["NIT", "Nombre", "Direccion", "Telefono", "Correo"], "NIT")
+
+    def add(self, item):
+        # NIT obligatorio
+        if not item.get("NIT"):
+            return False, "NIT requerido"
+        return super().add(item)
+
+
+class EmpleadoRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["empleados"], ["Usuario", "Password", "Rol", "Nombre", "Correo"], "Usuario")
+
+    def add(self, item):
+        if not item.get("Usuario"):
+            return False, "Usuario requerido"
+        return super().add(item)
+
+
+class ProveedorRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["proveedores"], ["NIT", "Nombre", "Direccion", "Telefono", "Correo"], "NIT")
+
+    def add(self, item):
+        if not item.get("NIT"):
+            return False, "NIT requerido"
+        return super().add(item)
+
+
+class CompraRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["compras"], ["IDCompra", "FechaIngreso", "IDEmpleado", "NIT", "Total"], "IDCompra")
+
+    def add(self, item):
+        if not item.get("IDCompra"):
+            item["IDCompra"] = str(len(self.read_all()) + 1)
+        return super().add(item)
+
+
+class DetalleCompraRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["detalle_compras"], ["IDDetalleCompra", "IDCompra", "IDProducto", "Cantidad", "Subtotal", "FechaCaducidad"], "IDDetalleCompra")
+
+    def add(self, item):
+        if not item.get("IDDetalleCompra"):
+            item["IDDetalleCompra"] = str(len(self.read_all()) + 1)
+        return super().add(item)
+
+
+class VentaRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["ventas"], ["IDVenta", "Fecha", "IDEmpleado", "NIT", "Total"], "IDVenta")
+
+    def add(self, item):
+        if not item.get("IDVenta"):
+            item["IDVenta"] = str(len(self.read_all()) + 1)
+        return super().add(item)
+
+
+class DetalleVentaRepo(BaseRepository):
+    def __init__(self):
+        super().__init__(FILES["detalle_ventas"], ["IDDetalleVenta", "IDVenta", "IDProducto", "Cantidad", "Subtotal"], "IDDetalleVenta")
+
+    def add(self, item):
+        if not item.get("IDDetalleVenta"):
+            item["IDDetalleVenta"] = str(len(self.read_all()) + 1)
+        return super().add(item)
+
+class Repositorios:
+    def __init__(self):
+        self.categorias = CategoriaRepo()
+        self.productos = ProductoRepo()
+        self.clientes = ClienteRepo()
+        self.empleados = EmpleadoRepo()
+        self.proveedores = ProveedorRepo()
+        self.compras = CompraRepo()
+        self.detalle_compras = DetalleCompraRepo()
+        self.ventas = VentaRepo()
+        self.detalle_ventas = DetalleVentaRepo()

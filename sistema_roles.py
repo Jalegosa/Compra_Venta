@@ -1,251 +1,307 @@
+from repositorios_completos import Repositorios
 from datetime import datetime
 
-class BaseCRUD:
-    def __init__(self, archivo):
-        self.archivo = archivo
-
-    def leer_todos(self):
-        try:
-            with open(self.archivo, "r") as f:
-                return [line.strip().split(",") for line in f if line.strip()]
-        except FileNotFoundError:
-            return []
-
-    def escribir_todos(self, registros):
-        with open(self.archivo, "w") as f:
-            for r in registros:
-                f.write(",".join(r) + "\n")
-
-    def listar(self):
-        registros = self.leer_todos()
-        if not registros:
-            print(" No hay registros disponibles.")
-        else:
-            for r in registros:
-                print(" | ".join(r))
-
-class ClientesCRUD(BaseCRUD):
-    def __init__(self):
-        super().__init__("clientes.txt")
-
-    def agregar(self):
-        nit = input("NIT: ")
-        registros = self.leer_todos()
-        if any(r[0] == nit for r in registros):
-            print(" Cliente ya existe.")
-            return
-
-        nombre = input("Nombre: ")
-        direccion = input("Dirección: ")
-        telefono = input("Teléfono: ")
-        correo = input("Correo: ")
-        registros.append([nit, nombre, direccion, telefono, correo])
-        self.escribir_todos(registros)
-        print(" Cliente agregado.")
-
-    def buscar_por_nit(self, nit):
-        registros = self.leer_todos()
-        for r in registros:
-            if r[0] == nit:
-                return r
-        return None
+USUARIOS = {
+    "admin": {"password": "123", "rol": "SUPERADMIN"},
+    "compras": {"password": "123", "rol": "COMPRAS"},
+    "ventas": {"password": "123", "rol": "VENTAS"}
+}
 
 
-class EmpleadosCRUD(BaseCRUD):
-    def __init__(self):
-        super().__init__("empleados.txt")
+def submenu_crud(repo, role, name,
+                 allow_create=False, allow_update=False, allow_delete=False):
+    """
+    repo: repositorio (instancia de BaseRepository)
+    permisos: booleans
+    """
+    while True:
+        print(f"\n--- CRUD {name} ---")
+        print("1. Listar")
+        if allow_create: print("2. Agregar")
+        if allow_update: print("3. Actualizar")
+        if allow_delete: print("4. Eliminar")
+        print("0. Volver")
+        op = input("Opción: ").strip()
 
-    def agregar(self):
-        emp_id = input("ID: ")
-        registros = self.leer_todos()
-        if any(r[0] == emp_id for r in registros):
-            print(" Empleado ya existe.")
-            return
-
-        nombre = input("Nombre: ")
-        rol = input("Rol (admin/compras/ventas): ")
-        telefono = input("Teléfono: ")
-        correo = input("Correo: ")
-        registros.append([emp_id, nombre, rol, telefono, correo])
-        self.escribir_todos(registros)
-        print(" Empleado agregado.")
-
-
-class ProveedoresCRUD(BaseCRUD):
-    def __init__(self):
-        super().__init__("proveedores.txt")
-
-    def agregar(self):
-        nit = input("NIT: ")
-        registros = self.leer_todos()
-        if any(r[0] == nit for r in registros):
-            print(" Proveedor ya existe.")
-            return
-
-        nombre = input("Nombre: ")
-        direccion = input("Dirección: ")
-        telefono = input("Teléfono: ")
-        correo = input("Correo: ")
-        registros.append([nit, nombre, direccion, telefono, correo])
-        self.escribir_todos(registros)
-        print("Proveedor agregado.")
-
-
-class ProductosCRUD(BaseCRUD):
-    def __init__(self):
-        super().__init__("productos.txt")
-
-    def agregar(self):
-        prod_id = input("ID producto: ")
-        registros = self.leer_todos()
-        if any(r[0] == prod_id for r in registros):
-            print(" Producto ya existe.")
-            return
-
-        nombre = input("Nombre: ")
-        stock = input("Stock inicial: ")
-        precio = input("Precio: ")
-        registros.append([prod_id, nombre, stock, precio])
-        self.escribir_todos(registros)
-        print("Producto agregado.")
-
-    def modificar_stock(self, prod_id, cantidad):
-        registros = self.leer_todos()
-        for r in registros:
-            if r[0] == prod_id:
-                r[2] = str(int(r[2]) + cantidad)
-                self.escribir_todos(registros)
-                return True
-        return False
-
-
-class Compras:
-    def __init__(self):
-        self.proveedores = ProveedoresCRUD()
-        self.productos = ProductosCRUD()
-        self.archivo = "compras.txt"
-
-    def registrar(self):
-        nit = input("NIT proveedor: ")
-        if not any(r[0] == nit for r in self.proveedores.leer_todos()):
-            print(" Proveedor no encontrado.")
-            return
-
-        prod_id = input("ID producto: ")
-        cantidad = int(input("Cantidad: "))
-        if self.productos.modificar_stock(prod_id, cantidad):
-            with open(self.archivo, "a") as f:
-                f.write(f"{datetime.now().strftime('%Y%m%d%H%M%S')},{nit},{prod_id},{cantidad}\n")
-            print("Compra registrada y stock actualizado.")
-        else:
-            print(" Producto no encontrado.")
-
-
-class Ventas:
-    def __init__(self):
-        self.clientes = ClientesCRUD()
-        self.productos = ProductosCRUD()
-        self.archivo = "ventas.txt"
-
-    def registrar(self):
-        nit = input("NIT cliente: ")
-        if not self.clientes.buscar_por_nit(nit):
-            op = input("Cliente no encontrado. ¿Desea agregarlo? (s/n): ")
-            if op.lower() == "s":
-                self.clientes.agregar()
+        if op == "1":
+            items = repo.list()
+            if not items:
+                print("No hay registros.")
             else:
+                for it in items:
+                    print(it)
+        elif op == "2" and allow_create:
+            datos = {}
+            print("Ingrese valores para los campos (vacío para usar automático si aplica):")
+            for f in repo.fields:
+                val = input(f"{f}: ").strip()
+                datos[f] = val
+            ok, msg = repo.add(datos)
+            print(msg)
+        elif op == "3" and allow_update:
+            key = input(f"Ingrese {repo.id_field} a actualizar: ").strip()
+            if not repo.exists(key):
+                print("No existe.")
+            else:
+                nuevos = {}
+                for f in repo.fields:
+                    val = input(f"{f} (nuevo, ENTER para mantener): ").strip()
+                    if val == "":
+                        actuales = repo.get(key)
+                        nuevos[f] = actuales[f]
+                    else:
+                        nuevos[f] = val
+                ok, msg = repo.update(key, nuevos)
+                print(msg)
+        elif op == "4" and allow_delete:
+            key = input(f"Ingrese {repo.id_field} a eliminar: ").strip()
+            ok, msg = repo.delete(key)
+            print(msg)
+        elif op == "0":
+            break
+        else:
+            print("Opción inválida o sin permisos.")
+
+
+
+def flujo_registrar_compra(repos, usuario_actual):
+
+    if not repos.categorias.list():
+        print("Debe registrar al menos una categoría antes de hacer compras.")
+        return
+
+    print("\n--- REGISTRAR COMPRA ---")
+    id_empleado = input("ID Empleado encargado: ").strip()
+    nit_prov = input("NIT Proveedor: ").strip()
+    if not repos.proveedores.exists(nit_prov):
+        print(" Proveedor no existe. Registre al proveedor primero.")
+        return
+
+    id_compra = str(len(repos.compras.list()) + 1)
+    fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_compra = 0.0
+    detalles = []
+
+    while True:
+        print("\nProductos actuales:")
+        for p in repos.productos.list():
+            print(p)
+        id_prod = input("IDProducto a comprar (ENTER para finalizar): ").strip()
+        if id_prod == "":
+            break
+        if not repos.productos.exists(id_prod):
+            print("Producto no existe. Debe registrarlo antes (SUPERADMIN o COMPRAS).")
+            continue
+        try:
+            cantidad = int(input("Cantidad: "))
+            precio_unit = float(input("Precio unitario compra: "))
+        except Exception:
+            print("Entrada inválida (cantidad/precio). Intente de nuevo.")
+            continue
+        subtotal = cantidad * precio_unit
+        total_compra += subtotal
+
+        repos.productos.change_stock(id_prod, cantidad)
+
+        detalle_id = str(len(repos.detalle_compras.list()) + 1)
+        detalle = {
+            "IDDetalleCompra": detalle_id,
+            "IDCompra": id_compra,
+            "IDProducto": id_prod,
+            "Cantidad": str(cantidad),
+            "Subtotal": str(subtotal),
+            "FechaCaducidad": input("FechaCaducidad (YYYY-MM-DD o vacío): ").strip()
+        }
+        repos.detalle_compras.add(detalle)
+        detalles.append(detalle)
+        print(f"Detalle agregado: {detalle}")
+
+    if detalles:
+        compra = {
+            "IDCompra": id_compra,
+            "FechaIngreso": fecha,
+            "IDEmpleado": id_empleado,
+            "NIT": nit_prov,
+            "Total": str(total_compra)
+        }
+        repos.compras.add(compra)
+        print("Compra registrada:", compra)
+    else:
+        print("No se registró ninguna compra.")
+
+
+def flujo_registrar_venta(repos, usuario_actual, role):
+    if not repos.categorias.list():
+        print("Debe existir al menos una categoría antes de vender.")
+        return
+
+    print("\n--- REGISTRAR VENTA ---")
+    id_empleado = input("ID Empleado (vendedor): ").strip()
+    nit_cliente = input("NIT Cliente: ").strip()
+    if not repos.clientes.exists(nit_cliente):
+        if role == "VENTAS" or role == "SUPERADMIN":
+            resp = input("Cliente no existe. ¿Desea registrarlo ahora? (s/n): ").strip().lower()
+            if resp == "s":
+                nombre = input("Nombre cliente: ").strip()
+                direccion = input("Direccion: ").strip()
+                telefono = input("Telefono: ").strip()
+                correo = input("Correo: ").strip()
+                repos.clientes.add({
+                    "NIT": nit_cliente, "Nombre": nombre, "Direccion": direccion, "Telefono": telefono, "Correo": correo
+                })
+                print("Cliente registrado.")
+            else:
+                print("Venta cancelada (cliente requerido).")
                 return
+        else:
+            print("Venta cancelada (cliente no existe y no tiene permiso para crear).")
+            return
 
-        prod_id = input("ID producto: ")
-        cantidad = int(input("Cantidad: "))
-        registros = self.productos.leer_todos()
-        for r in registros:
-            if r[0] == prod_id:
-                if int(r[2]) < cantidad:
-                    print(" Stock insuficiente.")
-                    return
-                r[2] = str(int(r[2]) - cantidad)
-                self.productos.escribir_todos(registros)
-                with open(self.archivo, "a") as f:
-                    f.write(f"{datetime.now().strftime('%Y%m%d%H%M%S')},{nit},{prod_id},{cantidad}\n")
-                print(" Venta registrada y stock actualizado.")
-                return
-        print("Producto no encontrado.")
-
-
-def menu_admin():
-    clientes = ClientesCRUD()
-    empleados = EmpleadosCRUD()
-    proveedores = ProveedoresCRUD()
-    productos = ProductosCRUD()
-    compras = Compras()
-    ventas = Ventas()
+    id_venta = str(len(repos.ventas.list()) + 1)
+    fecha = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+    total_venta = 0.0
+    detalles = []
 
     while True:
-        print("\n--- MENÚ ADMIN ---")
-        print("1. CRUD Clientes")
-        print("2. CRUD Empleados")
-        print("3. CRUD Proveedores")
-        print("4. CRUD Productos")
-        print("5. Registrar Compra")
-        print("6. Registrar Venta")
-        print("0. Salir")
-        op = input("Opción: ")
+        print("\nProductos actuales:")
+        for p in repos.productos.list():
+            print(p)
+        id_prod = input("IDProducto a vender (ENTER para finalizar): ").strip()
+        if id_prod == "":
+            break
+        prod = repos.productos.get(id_prod)
+        if not prod:
+            print("Producto no existe.")
+            continue
+        try:
+            cantidad = int(input("Cantidad: "))
+        except:
+            print("Cantidad inválida.")
+            continue
+        if int(prod["Stock"]) < cantidad:
+            print(f" Stock insuficiente (disponible: {prod['Stock']})")
+            continue
+        precio_unit = float(prod["Precio"]) if prod.get("Precio") else 0.0
+        subtotal = cantidad * precio_unit
+        total_venta += subtotal
 
-        if op == "1": clientes.agregar() or clientes.listar()
-        elif op == "2": empleados.agregar() or empleados.listar()
-        elif op == "3": proveedores.agregar() or proveedores.listar()
-        elif op == "4": productos.agregar() or productos.listar()
-        elif op == "5": compras.registrar()
-        elif op == "6": ventas.registrar()
-        elif op == "0": break
+        repos.productos.change_stock(id_prod, -cantidad)
+
+        detalle_id = str(len(repos.detalle_ventas.list()) + 1)
+        detalle = {
+            "IDDetalleVenta": detalle_id,
+            "IDVenta": id_venta,
+            "IDProducto": id_prod,
+            "Cantidad": str(cantidad),
+            "Subtotal": str(subtotal)
+        }
+        repos.detalle_ventas.add(detalle)
+        detalles.append(detalle)
+        print(f"Detalle venta agregado: {detalle}")
+
+    if detalles:
+        venta = {
+            "IDVenta": id_venta,
+            "Fecha": fecha,
+            "IDEmpleado": id_empleado,
+            "NIT": nit_cliente,
+            "Total": str(total_venta)
+        }
+        repos.ventas.add(venta)
+        print(" Venta registrada:", venta)
+    else:
+        print("No se registró ninguna venta.")
 
 
-def menu_compras():
-    proveedores = ProveedoresCRUD()
-    productos = ProductosCRUD()
-    compras = Compras()
+
+def main_menu():
+    repos = Repositorios()
+
+    print("=== SISTEMA INVENTARIO ===")
+    usuario = input("Usuario: ").strip()
+    pwd = input("Contraseña: ").strip()
+
+    user = None
+    empleados_list = repos.empleados.list()
+    for e in empleados_list:
+        if e["Usuario"] == usuario and e["Password"] == pwd:
+            user = e
+            break
+    if user is None:
+        if usuario == "admin" and pwd == "123":
+            role = "SUPERADMIN"
+        elif usuario == "compras" and pwd == "123":
+            role = "COMPRAS"
+        elif usuario == "ventas" and pwd == "123":
+            role = "VENTAS"
+        else:
+            print("Credenciales inválidas.")
+            return
+    else:
+        role = user["Rol"].upper()
+
+    print(f"Bienvenido ({role})")
 
     while True:
-        print("\n--- MENÚ COMPRAS ---")
-        print("1. CRUD Proveedores")
-        print("2. CRUD Productos")
-        print("3. Registrar Compra")
+        print("\n=== MENÚ PRINCIPAL ===")
+        print("1. Ver Productos")
+        print("2. Ver Compras")
+        print("3. Ver Ventas")
+        print("4. Ver Clientes")
+        if role in ["SUPERADMIN", "COMPRAS"]:
+            print("5. CRUD Categorías")
+            print("6. CRUD Productos")
+            print("7. CRUD Proveedores")
+        if role == "SUPERADMIN":
+            print("8. CRUD Empleados")
+        if role in ["SUPERADMIN", "COMPRAS"]:
+            print("9. Registrar Compra")
+        if role in ["SUPERADMIN", "VENTAS"]:
+            print("10. Registrar Venta")
         print("0. Salir")
-        op = input("Opción: ")
 
-        if op == "1": proveedores.agregar() or proveedores.listar()
-        elif op == "2": productos.agregar() or productos.listar()
-        elif op == "3": compras.registrar()
-        elif op == "0": break
+        op = input("Opción: ").strip()
 
-
-def menu_ventas():
-    clientes = ClientesCRUD()
-    ventas = Ventas()
-
-    while True:
-        print("\n--- MENÚ VENTAS ---")
-        print("1. CRUD Clientes")
-        print("2. Registrar Venta")
-        print("0. Salir")
-        op = input("Opción: ")
-
-        if op == "1": clientes.agregar() or clientes.listar()
-        elif op == "2": ventas.registrar()
-        elif op == "0": break
-
-
-def login():
-    print("=== LOGIN ===")
-    usuario = input("Usuario: ")
-    clave = input("Contraseña: ")
-
-    if usuario == "admin" and clave == "123": menu_admin()
-    elif usuario == "compras" and clave == "123": menu_compras()
-    elif usuario == "ventas" and clave == "123": menu_ventas()
-    else: print("Credenciales incorrectas.")
+        if op == "1":
+            for p in repos.productos.list():
+                print(p)
+        elif op == "2":
+            for c in repos.compras.list():
+                print(c)
+            print("Detalles de compras:")
+            for d in repos.detalle_compras.list():
+                print(d)
+        elif op == "3":
+            for v in repos.ventas.list():
+                print(v)
+            print("Detalles de ventas:")
+            for dv in repos.detalle_ventas.list():
+                print(dv)
+        elif op == "4":
+            for cl in repos.clientes.list():
+                print(cl)
+        elif op == "5" and role in ["SUPERADMIN", "COMPRAS"]:
+            submenu_crud(repos.categorias, role, "Categorías",
+                         allow_create=True, allow_update=True, allow_delete=True)
+        elif op == "6" and role in ["SUPERADMIN", "COMPRAS"]:
+            submenu_crud(repos.productos, role, "Productos",
+                         allow_create=True, allow_update=True, allow_delete=True)
+        elif op == "7" and role in ["SUPERADMIN", "COMPRAS"]:
+            submenu_crud(repos.proveedores, role, "Proveedores",
+                         allow_create=True, allow_update=True, allow_delete=True)
+        elif op == "8" and role == "SUPERADMIN":
+            submenu_crud(repos.empleados, role, "Empleados",
+                         allow_create=True, allow_update=True, allow_delete=True)
+        elif op == "9" and role in ["SUPERADMIN", "COMPRAS"]:
+            flujo_registrar_compra(repos, usuario)
+        elif op == "10" and role in ["SUPERADMIN", "VENTAS"]:
+            flujo_registrar_venta(repos, usuario, role)
+        elif op == "0":
+            print("Saliendo...")
+            break
+        else:
+            print("Opción inválida o sin permisos.")
 
 
 if __name__ == "__main__":
-    login()
+    main_menu()
