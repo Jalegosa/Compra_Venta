@@ -302,6 +302,5 @@ def main_menu():
         else:
             print("Opción inválida o sin permisos.")
 
-
 if __name__ == "__main__":
     main_menu()

@@ -69,7 +69,6 @@ class BaseRepository:
         items.append(item)
         self.save_all(items)
         return True, "Agregado"
-
     def update(self, key, new_item):
         items = self.read_all()
         updated = False
